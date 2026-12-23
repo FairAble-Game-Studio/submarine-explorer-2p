@@ -1,0 +1,16 @@
+{
+ "name": "Submarine Explorer & Combat 3D (2P)",
+ "short_name": "ซับมารีน 3D",
+ "description": "เกมซับมารีน 3D สำรวจใต้ทะเล รับส่งผู้โดยสาร และสงครามใต้น้ำ",
+ "start_url": "./",
+ "scope": "./",
+ "display": "fullscreen",
+ "display_override": ["fullscreen", "standalone"],
+ "orientation": "any",
+ "background_color": "#04243d",
+ "theme_color": "#04243d",
+ "icons": [
+  {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+ ]
+}

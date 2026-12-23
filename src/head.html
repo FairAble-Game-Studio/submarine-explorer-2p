@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#04243d">
+<title>เกมซับมารีน 3D — Submarine Explorer & Combat 3D (2P)</title>
+<link rel="icon" href="data:,">
+<link rel="manifest" id="mf">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#04243d;font-family:"Noto Sans Thai","Thonburi","Leelawadee UI","Segoe UI",Tahoma,sans-serif;touch-action:none;overscroll-behavior:none;position:fixed;inset:0;color:#eaf6ff}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}.pane .joy{pointer-events:auto}
+.hidden{display:none!important}
+button{font-family:inherit;touch-action:none;cursor:pointer;border:none;outline:none;color:inherit}
+input{font-family:inherit;touch-action:auto;-webkit-user-select:text;user-select:text}
+/* panes */
+.pane{position:fixed;left:0;right:0;pointer-events:none;z-index:10;overflow:hidden}
+.pane .hud{position:absolute;pointer-events:none}
+.joy{position:absolute;left:14px;bottom:16px;width:128px;height:128px;border-radius:50%;background:rgba(10,40,70,.32);border:2px solid rgba(255,255,255,.35);pointer-events:auto;touch-action:none}.pane .joy{pointer-events:auto}
+.joy .kn{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(120,210,255,.55);border:2px solid rgba(255,255,255,.7);pointer-events:none}
+.btns{position:absolute;right:6px;bottom:8px;width:236px;height:262px;pointer-events:none}
+.bt{position:absolute;pointer-events:auto;border-radius:50%;width:60px;height:60px;background:rgba(12,52,86,.62);border:2px solid rgba(255,255,255,.45);font-weight:800;font-size:10.5px;line-height:1.05;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 3px 10px #0006;padding:2px}
+.bt b{font-size:19px;line-height:1}
+.bt:active,.bt.pr{filter:brightness(1.5);transform:scale(.94)}
+.bt[data-b=up]{right:64px;top:0;background:rgba(20,130,170,.7)}
+.bt[data-b=nk]{right:0;top:0;width:56px;height:56px;background:rgba(120,40,40,.78);border-color:#ffe14d}
+.bt[data-b=sonar]{right:150px;top:66px;background:rgba(40,160,120,.7)}
+.bt[data-b=torp]{right:70px;top:66px;background:rgba(220,70,50,.8);width:68px;height:68px}
+.bt[data-b=act]{right:0;top:66px;background:rgba(240,170,30,.82);width:66px;height:66px}
+.bt[data-b=harp]{right:70px;top:66px;background:rgba(220,70,50,.8);width:68px;height:68px}
+.bt[data-b=mis]{right:150px;top:140px;background:rgba(170,60,190,.75)}
+.bt[data-b=down]{right:64px;top:140px;background:rgba(20,90,160,.7)}
+.bt[data-b=flare]{right:0;top:140px;background:rgba(230,140,40,.75)}
+.pane.combat .bt[data-b=act]{right:150px;top:206px;width:58px;height:58px;font-size:9.5px}
+.pane.diver .bt[data-b=act]{right:0;top:66px}
+.top{position:absolute;left:8px;top:calc(6px + env(safe-area-inset-top));display:flex;gap:5px;align-items:flex-start}
+.chip{background:rgba(4,22,40,.62);border-radius:9px;padding:3px 7px;font-size:11px;font-weight:800;line-height:1.25;white-space:nowrap}
+.chip small{display:block;font-size:9px;opacity:.8;font-weight:700}
+.bar{display:block;width:62px;height:5px;border-radius:3px;background:#ffffff2a;overflow:hidden;margin-top:2px}
+.bar u{display:block;height:100%;background:#3ddc97}
+.mbar u{background:#ffc93c}
+.mm{position:absolute;right:8px;top:calc(6px + env(safe-area-inset-top));width:84px;height:84px;border-radius:50%;background:rgba(2,18,34,.6);border:2px solid rgba(255,255,255,.35)}
+.sys{position:absolute;right:6px;top:calc(96px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:5px;pointer-events:auto}
+.sys button{width:36px;height:36px;border-radius:50%;background:rgba(4,22,40,.62);border:1.5px solid rgba(255,255,255,.35);font-size:16px}
+.msg{position:absolute;left:50%;transform:translateX(-50%);top:34%;max-width:78%;text-align:center;font-weight:900;font-size:17px;text-shadow:0 2px 6px #000,0 0 12px #000;transition:opacity .3s;opacity:0;line-height:1.3}
+.msg.ok{color:#7dffb0}.msg.bad{color:#ff9a8a}.msg.info{color:#fff}
+.score{position:absolute;left:50%;transform:translateX(-50%);top:calc(6px + env(safe-area-inset-top));font-size:12px}
+.tag{position:absolute;left:8px;bottom:150px;font-size:11px;font-weight:900;background:rgba(4,22,40,.55);padding:2px 7px;border-radius:8px}
+.p2flip{transform:rotate(180deg)}
+.divider{position:fixed;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:#02101c;z-index:11;pointer-events:none}
+.pane.small .joy{width:104px;height:104px;left:10px;bottom:10px}.pane.small .joy .kn{width:48px;height:48px;margin:-24px 0 0 -24px}
+.pane.small .btns{transform:scale(.72);transform-origin:100% 100%}
+.pane.small .mm{width:64px;height:64px}.pane.small .sys{top:calc(74px + env(safe-area-inset-top))}
+.pane.small .tag{bottom:120px}
+.tutHL{animation:tutp .8s infinite alternate;box-shadow:0 0 0 5px #ffe14d,0 0 26px 10px #ffe14dcc!important;z-index:5}
+@keyframes tutp{from{filter:brightness(1)}to{filter:brightness(1.7)}}
+/* tutorial banner */
+#tut{position:fixed;left:50%;transform:translateX(-50%);top:calc(96px + env(safe-area-inset-top));z-index:30;width:min(92%,440px);background:rgba(6,26,46,.9);border:2px solid #ffe14d;border-radius:14px;padding:8px 10px;pointer-events:auto;box-shadow:0 6px 20px #0008}
+#tut .th{font-size:11px;font-weight:800;color:#ffe14d}
+#tut .tt{font-size:15px;font-weight:900;margin:2px 0}
+#tut .td{font-size:12.5px;line-height:1.35;opacity:.95}
+#tut .ta{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}
+#tut .ta button{padding:6px 12px;border-radius:9px;background:#1d4f7a;font-weight:800;font-size:12px}
+#tut .dots{display:inline-flex;gap:4px;margin-left:6px;vertical-align:middle}
+#tut .dots i{width:8px;height:8px;border-radius:50%;background:#ffffff40;display:inline-block}
+#tut .dots i.on{background:#ffe14d}
+#cele{position:fixed;inset:0;z-index:35;display:flex;align-items:center;justify-content:center;background:rgba(2,14,28,.55);pointer-events:auto}
+#cele .box{background:#0b2c4a;border:3px solid #ffe14d;border-radius:20px;padding:20px 22px;text-align:center;width:min(90%,380px)}
+#cele h2{margin:0 0 6px;font-size:24px;color:#ffe14d}
+#cele button{margin-top:12px;padding:10px 22px;border-radius:12px;background:#22a35a;font-weight:900;font-size:16px}
+/* menu */
+#menu{position:fixed;inset:0;z-index:40;pointer-events:none}
+#mTop{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 12px 26px;background:linear-gradient(180deg,rgba(2,16,30,.75),rgba(2,16,30,0));text-align:center}
+#mTop h1{margin:0;font-size:24px;line-height:1.15;font-weight:900;text-shadow:0 2px 8px #0009}
+#mTop h1 b{color:#ffd23c}
+#mTop div{font-size:12px;font-weight:700;opacity:.9;text-shadow:0 1px 4px #000c}
+#panel{position:absolute;left:0;right:0;bottom:0;max-height:66%;background:#07243df4;border-radius:20px 20px 0 0;padding:9px 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:7px;pointer-events:auto;box-shadow:0 -6px 26px #0007}
+.seg{display:flex;background:#031525;border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;background:none;border-radius:9px;padding:7px 2px;font-weight:800;font-size:13px;color:#9fb8d0;white-space:nowrap;touch-action:manipulation}
+.seg button.on{background:#1d7fd1;color:#fff}
+#gm button.on[data-g="1"]{background:#c8412f}
+#body{flex:1;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch;min-height:60px;padding:2px;scrollbar-width:thin}
+.gh{font-size:12.5px;font-weight:900;margin:4px 2px 5px;color:#ffd35c}
+.gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
+.cd{background:#0d3454;border:2px solid transparent;border-radius:12px;padding:4px;text-align:center;font-size:11px;font-weight:800;line-height:1.2;touch-action:manipulation}
+.cd.on{border-color:#ffd23c;background:#164a72}
+.cd canvas{width:100%;height:56px;display:block;border-radius:8px;background:linear-gradient(#0a4a72,#05263f)}
+.cd small{display:block;font-size:9.5px;font-weight:700;opacity:.8}
+.cd .em{font-size:30px;line-height:56px;display:block}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.big{padding:11px 6px;border-radius:13px;font-weight:900;font-size:15px;background:#1d7fd1;touch-action:manipulation}
+.big.tut{background:linear-gradient(135deg,#f0a51e,#e0662a)}
+.big.onl{background:#178a6a}
+.big.sp{background:#7a4fd1}
+#startRow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.who{font-size:11px;font-weight:900;color:#9fd2ff;margin:2px 0}
+/* overlays */
+.ov{position:fixed;inset:0;z-index:50;background:rgba(2,12,24,.7);display:flex;align-items:center;justify-content:center;padding:14px}
+.ov .box{background:#0a2a46;border-radius:18px;padding:16px;width:min(94%,400px);max-height:92%;overflow-y:auto;touch-action:pan-y;box-shadow:0 10px 30px #000a}
+.ov h2{margin:0 0 8px;font-size:20px;text-align:center}
+.ov .big{width:100%;margin-top:8px}
+.ov input{width:100%;font-size:26px;text-align:center;letter-spacing:8px;padding:8px;border-radius:10px;border:2px solid #2a6aa0;background:#031525;color:#fff;text-transform:uppercase;font-weight:900}
+.ov .grey{background:#34506a}.ov .red{background:#b8402f}
+.plist{display:flex;flex-direction:column;gap:5px;margin:8px 0}
+.plist div{background:#0f3a5c;border-radius:9px;padding:6px 10px;font-weight:800;font-size:13px;display:flex;justify-content:space-between}
+.code{font-size:40px;font-weight:900;letter-spacing:10px;text-align:center;color:#ffd23c;margin:4px 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#caa23a;margin-right:5px}.dot.ok{background:#3ddc97}.dot.bad{background:#e0503a}
+.note{font-size:12px;opacity:.85;text-align:center;line-height:1.4}
+.lnk{font-size:11px;word-break:break-all;text-align:center;background:#031525;border-radius:8px;padding:5px;margin-top:6px}
+.err{color:#ff9a8a;font-size:12px;text-align:center;min-height:15px;font-weight:800}
+#rjRow{display:flex;gap:6px}#rjRow button{flex:1}
+#rotateHint{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:12;font-size:10px;opacity:.6;pointer-events:none}
+#gm button.on[data-g="0"]{background:#178a6a}#gm button.on[data-g="2"]{background:#7a4fd1}
+#shopOv{position:fixed;inset:0;z-index:45;background:rgba(2,12,24,.6);display:flex;align-items:center;justify-content:center;padding:12px}
+#shopOv .box{background:#0a2a46;border-radius:18px;padding:14px;width:min(94%,400px)}
+#shopOv h2{margin:0 0 4px;text-align:center;font-size:20px}
+.sit{display:flex;align-items:center;gap:8px;background:#0f3a5c;border-radius:11px;padding:7px 9px;margin-top:6px}
+.sit .tx{flex:1;font-weight:800;font-size:13px}.sit .tx small{display:block;font-weight:700;opacity:.8;font-size:11px}
+.sit button{background:#22a35a;border-radius:9px;padding:7px 10px;font-weight:900;font-size:12px}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="panes"></div>
+<div id="divider" class="divider hidden"></div>
+<div id="tut" class="hidden"><div class="th"><span id="tutN"></span><span class="dots" id="tutDots"></span></div><div class="tt" id="tutT"></div><div class="td" id="tutD"></div><div class="ta"><button id="tutSkip">ข้ามขั้นนี้</button><button id="tutExit">ออก</button></div></div>
+<div id="cele" class="hidden"><div class="box"><h2>🎉 เก่งมาก! 🎉</h2><div id="celeT">จบทูโทรเลียลแล้ว พร้อมออกผจญภัยใต้ทะเลแล้ว!</div><button id="celeOk">เริ่มเล่นเลย!</button></div></div>
+
+<div id="menu">
+ <div id="mTop"><h1>🤿 <b>ซับมารีน</b> ผจญภัยใต้ทะเล</h1><div>Submarine Explorer &amp; Combat 3D (2P)</div></div>
+ <div id="panel">
+  <div class="seg" id="players"><button data-p="1" class="on">1P คนเดียว</button><button data-p="2">2P แบ่งจอ</button><button data-p="3">🌐 ออนไลน์</button></div>
+  <div class="seg" id="gm"><button data-g="0">🧳 โหมดผู้โดยสาร</button><button data-g="1">⚔️ โหมดรบ</button><button data-g="2" class="on">🌍 โหมดผสม</button></div>
+  <div id="body">
+   <div class="gh">🗺️ เลือกแผนที่ · Map</div><div class="gr" id="maps"></div>
+   <div class="who" id="who1">🚤 เรือดำน้ำ · Submarine</div><div class="gr" id="subs"></div>
+   <div class="who" id="who2"></div><div class="gr hidden" id="subs2"></div>
+   <div class="gh" id="divH">🤿 กัปตัน / นักดำน้ำ · Captain &amp; Diver</div><div class="gr" id="divers"></div>
+  </div>
+  <div id="rjRow" class="hidden"><button class="big" id="rjBtn" style="background:#c07a12">🔄 กลับเข้าห้องเดิม</button></div>
+  <div class="err" id="rjMsg"></div>
+  <div id="startRow"><button class="big tut" id="bTut">🎓 คนเล่นมือใหม่</button><button class="big" id="bStart">▶ เริ่มเล่น</button></div>
+ </div>
+</div>
+
+<div id="onOv" class="ov hidden"><div class="box"><h2>🌐 เล่นออนไลน์ 2–4 คน</h2>
+ <button class="big onl" id="bMake">➕ สร้างห้องใหม่</button>
+ <div class="note" style="margin-top:10px">หรือใส่รหัสห้องของเพื่อน</div>
+ <input id="codeIn" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+ <button class="big" id="bJoin">🚪 เข้าห้อง</button><div class="err" id="joinErr"></div>
+ <button class="big grey" id="onBack">← กลับ</button></div></div>
+
+<div id="lbOv" class="ov hidden"><div class="box"><h2><span class="dot" id="netDot"></span>ห้องรอ · Lobby</h2>
+ <div class="code" id="lbCode">----</div>
+ <div class="lnk" id="lbLink"></div>
+ <div class="plist" id="lbList"></div>
+ <div class="note" id="lbMsg"></div>
+ <div class="note" id="lbSet"></div>
+ <button class="big onl hidden" id="lbStart">▶ เริ่มเกม</button>
+ <button class="big grey" id="lbLeave">← ออกจากห้อง</button></div></div>
+
+<div id="rjOv" class="ov hidden"><div class="box"><h2>🔄 กำลังกลับเข้าห้อง <span id="rjCode"></span></h2><div class="note">รอสักครู่นะ...</div><button class="big grey" id="rjCancel">ยกเลิก</button></div></div>
+
+<div id="shopOv" class="hidden"><div class="box"><h2 id="shopT"></h2><div class="note" id="shopCoin"></div><div id="shopList"></div><button class="big grey" id="shopX" style="width:100%;margin-top:10px">✖ ปิดร้าน</button></div></div>
+<div id="pauseOv" class="ov hidden"><div class="box"><h2>⏸ หยุดชั่วคราว</h2>
+ <button class="big" id="pzResume">▶ เล่นต่อ</button>
+ <button class="big hidden" id="pzFlip">🔄 หมุนจอ P2</button>
+ <button class="big tut" id="pzTut">🎓 เล่นทูโทรเลียล</button>
+ <button class="big grey" id="pzMenu">🏠 กลับเมนู</button></div></div>

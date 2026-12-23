@@ -1,0 +1,13 @@
+
+p='03_world.js'; s=open(p).read()
+s=s.replace("sg.scale.multiplyScalar(1.6)","sg.scale.multiplyScalar(0.075)")
+open(p,'w').write(s)
+p='02_models.js'; s=open(p).read()
+s=s.replace("s.scale.set((w || 256) / 12, (h || 64) / 12, 1)","s.scale.set((w || 256) / 26, (h || 64) / 26, 1)")
+open(p,'w').write(s)
+p='04_core.js'; s=open(p).read()
+s=s.replace("tag.scale.set(5, 3, 1)","tag.scale.set(3.4, 2.1, 1)")
+open(p,'w').write(s)
+p='06_combat.js'; s=open(p).read()
+s=s.replace("s.scale.set(3, 3, 1)","s.scale.set(2.4, 2.4, 1)")
+open(p,'w').write(s)
