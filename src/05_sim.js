@@ -97,7 +97,7 @@ function stepPlayer(p, dt) {
   if (!p.out) {
     // ---- submarine ----
     const A = SUBS[p.sub], vmax = A.v * (1 + 0.1 * p.sv.eng);
-    if (Math.abs(I.x) > 0.08) p.yaw = wrapA(p.yaw - I.x * dt * 1.25);
+    if (Math.abs(I.x) > 0.08) p.yaw = wrapA(p.yaw + I.x * dt * 1.25); // I.x > 0 = push right = turn right (+yaw, toward +X when facing -Z)
     const want = m < 0.06 ? 0.0 : (I.y > 0 ? I.y : I.y * 0.45) * vmax;
     p.spd = lerp(p.spd, want, 1 - Math.exp(-dt * 1.8));
     const vyT = vert * 11; p.vy = lerp(p.vy, vyT, 1 - Math.exp(-dt * 3));
@@ -105,7 +105,7 @@ function stepPlayer(p, dt) {
     p.vx = fx * p.spd; p.vz = fz * p.spd;
     p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt;
     p.pitch = lerp(p.pitch, clamp(p.vy / 14, -0.5, 0.5), 1 - Math.exp(-dt * 4));
-    p.roll = lerp(p.roll, clamp(I.x * 0.35, -0.4, 0.4), 1 - Math.exp(-dt * 4));
+    p.roll = lerp(p.roll, clamp(-I.x * 0.35, -0.4, 0.4), 1 - Math.exp(-dt * 4)); // bank into the turn
     const fl = ground(p.x, p.z) + 3.2; if (p.y < fl) { p.y = fl; if (p.vy < 0) p.vy = 0; }
     if (p.y > 1.2) { p.y = 1.2; if (p.vy > 0) p.vy = 0; }
     // oxygen/battery: battery drains slowly underwater, recharges at surface or dock

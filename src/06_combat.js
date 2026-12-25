@@ -49,6 +49,7 @@ function findLock(p, range) {
   let b = null, bd = range; const [fx, fy, fz] = p.out ? [Math.sin(p.yaw), 0, -Math.cos(p.yaw)] : dirOf(p);
   const list = EN.filter((e) => !e.dead).concat(TUT.targets.filter((e) => !e.dead));
   for (const e of list) { const dx = e.x - p.x, dy = e.y - p.y, dz = e.z - p.z, d = Math.hypot(dx, dy, dz); if (d > range || d < 1) continue; const dot = (dx * fx + dy * fy + dz * fz) / d; if (dot < 0.55) continue; if (d < bd) { bd = d; b = e; } }
+  b = pvpLockPlayers(p, range, b, b ? bd : range);
   return b;
 }
 function stepPlayerWeapons(p, dt) {
@@ -88,7 +89,9 @@ function nukeBlast(x, y, z, owner) {
   for (let k = 0; k < 80; k++) part(x + rnd(-8, 8), y + rnd(-4, 4), z + rnd(-8, 8), rnd(-4, 4), rnd(6, 22), rnd(-4, 4), rnd(2, 5), rnd(0.6, 2), 0xeafaff, 0.3, 0.6);
   const R = 170;
   for (const e of EN.concat(TUT.targets)) if (!e.dead && dist3(e, { x, y, z }) < R) { e.hp -= 400; if (e.hp <= 0) { if (e.practice) killTarget(e, owner); else killEnemy(e, owner); } }
-  for (const p of G.P) if (p.local && dist3(p, { x, y, z }) < R * 0.8 && dist3(p, { x, y, z }) > 25) hurt(p, 20);
+  for (const p of G.P) if (p.local && p.slot === owner && dist3(p, { x, y, z }) < R * 0.8 && dist3(p, { x, y, z }) > 25) hurt(p, 20);
+  for (const p of G.P) if (p.local && p.slot !== owner && !(G.pvp && armed()) && dist3(p, { x, y, z }) < R * 0.8 && dist3(p, { x, y, z }) > 25) hurt(p, 20);
+  pvpNuke(x, y, z, owner);
   G.flash = 1;
 }
 function stepCombat(dt, t) {
@@ -117,7 +120,7 @@ function stepCombat(dt, t) {
     const q = PR[i]; q.life -= dt; q.t += dt; let dead = q.life <= 0;
     const enemy = q.kind === 'eshot' || q.kind === 'etor';
     if ((q.kind === 'mis' || q.kind === 'etor') && q.tgt && !q.tgt.dead) { const tg = q.tgt; const dx = tg.x - q.x, dy = (tg.y + (tg.ty === 3 ? 6 : 0)) - q.y, dz = tg.z - q.z, d = Math.hypot(dx, dy, dz) || 1; const k = Math.min(1, dt * 3.2); q.dx = lerp(q.dx, dx / d, k); q.dy = lerp(q.dy, dy / d, k); q.dz = lerp(q.dz, dz / d, k); const n = Math.hypot(q.dx, q.dy, q.dz) || 1; q.dx /= n; q.dy /= n; q.dz /= n; }
-    if (q.kind === 'mis' && (!q.tgt || q.tgt.dead)) { const f = findLock({ x: q.x, y: q.y, z: q.z, yaw: Math.atan2(q.dx, -q.dz), pitch: 0, out: true }, 200); if (f) q.tgt = f; }
+    if (q.kind === 'mis' && (!q.tgt || q.tgt.dead || (isPlT(q.tgt) && q.tgt.dead > 0))) { const f = findLock({ x: q.x, y: q.y, z: q.z, yaw: Math.atan2(q.dx, -q.dz), pitch: 0, out: true }, 200); if (f) q.tgt = f; }
     q.x += q.dx * q.sp * dt; q.y += q.dy * q.sp * dt; q.z += q.dz * q.sp * dt;
     q.o.position.set(q.x, q.y, q.z); q.o.rotation.set(0, -Math.atan2(q.dx, -q.dz), 0); q.o.rotateX(Math.asin(clamp(q.dy, -1, 1)));
     if (q.t > 0.05) { if (q.kind === 'nuke') bubbles(q.x, q.y, q.z, 2, 0xfff1a0); else if (q.kind === 'mis') part(q.x, q.y, q.z, 0, 0.5, 0, 0.6, 0.35, 0xdff8ff, 0.5, 0.6); else if (!enemy && Math.random() < 0.5) part(q.x, q.y, q.z, 0, 0.6, 0, 0.5, 0.2, 0xdff8ff, 0.3, 0.5); }
@@ -127,6 +130,7 @@ function stepCombat(dt, t) {
       for (const e of EN) { if (e.dead) continue; const rr = rad + (e.ty === 3 ? 10 : e.ty === 1 ? 9 : e.ty === 2 ? 2.5 : 6); if (dist3(e, q) < rr) { dead = true; if (q.kind === 'nuke') break; e.hp -= dmg; burst(q.x, q.y, q.z, [0xffd27a, 0xffffff], 8, 6, 0.5); if (e.hp <= 0) killEnemy(e, q.owner); else { sfx.hit(); const p = G.P.find((x) => x.slot === q.owner); if (p && p.local && G.online) netSend({ t: 'eh', id: e.id, d: dmg, by: q.owner }); if (p && p.local && !G.online) {} } break; } }
       if (!dead || q.kind === 'nuke') for (const e of TUT.targets) { if (e.dead) continue; if (dist3(e, q) < rad + 5) { dead = true; if (q.kind === 'nuke') break; e.hp -= dmg; if (e.hp <= 0) killTarget(e, q.owner); else burst(q.x, q.y, q.z, [0xffd27a], 6, 5, 0.4); break; } }
       if (q.kind === 'nuke' && dead && q.life > 0) { nukeBlast(q.x, q.y, q.z, q.owner); }
+      if (!dead && pvpProjHit(q)) dead = true;
       // friendly fire off; mines etc done
     } else if (!dead && enemy) {
       for (const p of G.P) { if (!p.local || p.dead > 0) continue; if (p.flareT > 0) continue; const rr = p.out ? 2.5 : 7; if (dist3(p, q) < rr) { dead = true; explode(q.x, q.y, q.z, 0.7); hurt(p, q.kind === 'eshot' ? 10 : 16); break; } }

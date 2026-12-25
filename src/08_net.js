@@ -25,8 +25,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { NET
 window.addEventListener('pageshow', (e) => wake(e.persisted)); window.addEventListener('online', () => wake(true)); window.addEventListener('pagehide', () => { if (NET.want && NET.code && NET.slot >= 0 && !NET.rj) { saveRJ(); netSend({ t: 'bye', tmp: 1 }); } });
 function netClose() { NET.want = false; clearInterval(NET.hb); clearInterval(NET.helloT); try { if (NET.ws) { NET.ws.onclose = null; NET.ws.close(); } } catch (e) {} NET.ws = null; NET.joined = false; NET.code = null; NET.ros = []; NET.isHost = false; NET.started = false; NET.inbox = []; NET.sid = 0; NET.he = 0; NET.hostId = ''; NET.seen = {}; NET.slot = -1; NET.rj = null; NET.cb = null; }
 function hello() { netSend({ t: 'hello', sub: S.sub[0], dv: S.dv[0], rj: NET.rj ? 1 : 0, wh: NET.rj && NET.rj.wasHost ? 1 : 0 }); }
-function sendLobby() { const g = NET.started; netSend({ t: 'lobby', he: NET.he, ros: NET.ros, map: g ? G.map : S.map, gm: g ? G.gm : S.gm, st: g ? 1 : 0 }); }
-function sendStart() { netSend({ t: 'start', he: NET.he, sid: NET.sid, ros: NET.ros, map: G.map, gm: G.gm, w: worldMsg() }); }
+function sendLobby() { const g = NET.started; netSend({ t: 'lobby', he: NET.he, ros: NET.ros, map: g ? G.map : S.map, gm: g ? G.gm : S.gm, st: g ? 1 : 0, pvp: S.pvp ? 1 : 0 }); }
+function sendStart() { netSend({ t: 'start', he: NET.he, sid: NET.sid, ros: NET.ros, map: G.map, gm: G.gm, pvp: S.pvp ? 1 : 0, w: worldMsg() }); }
 function worldDirty() { NET.dirty = true; }
 function openLobby(msg) { hideAllOv(); $('menu').classList.add('hidden'); $('lbOv').classList.remove('hidden'); $('lbCode').textContent = NET.code || '----'; $('lbMsg').textContent = msg || ''; renderLobby(); }
 function roomLink() { return location.origin && location.protocol !== 'file:' ? location.origin + location.pathname + '?room=' + NET.code : '?room=' + NET.code; }
@@ -66,7 +66,7 @@ setInterval(() => {
   else { netSend({ t: 'hi' }); if (NET.hostId && n - (NET.seen[NET.hostId] || n) > 14000) { // host silent: elect new host
       const ids = NET.ros.map((r) => r.id).filter((id) => id !== NET.hostId && (id === NET.id || n - (NET.seen[id] || 0) < 14000)).sort(); if (ids[0] === NET.id) { NET.ros = NET.ros.filter((r) => r.id !== NET.hostId); NET.isHost = true; NET.he++; NET.hostId = NET.id; const me = NET.ros.find((r) => r.id === NET.id); sendLobby(); if (NET.started) sendStart(); syncRoster(); const p = locals()[0]; if (p) say(p, '👑 คุณเป็นหัวหน้าห้องต่อแล้ว', 2.5); saveRJ(); } } }
 }, 2500);
-function setRos(r) { NET.ros = (r || []).slice(0, 4).map((q) => ({ id: String(q.id), slot: ci(q.slot, 4), sub: ci(q.sub, SUBS.length), dv: ci(q.dv, DIVERS.length) })); }
+function setRos(r) { NET.ros = (r || []).slice(0, 4).map((q) => ({ id: String(q.id), slot: ci(q.slot, 4), sub: ci(q.sub, SUBS.length), dv: ci(q.dv, DIVERS.length), tm: q.tm == null ? ci(q.slot, 4) % 2 : (q.tm ? 1 : 0) })); }
 function dropPlayer(id) { NET.ros = NET.ros.filter((r) => r.id !== id); delete NET.seen[id]; if (G.state === 'play') syncRoster(); renderLobby(); }
 function onMsg(m, at) {
   if (!m || m.from === NET.id) return; NET.seen[m.from] = Date.now();
@@ -86,12 +86,12 @@ function onMsg(m, at) {
     case 'lobby': {
       if (NET.isHost || m.he < NET.he) return; NET.he = m.he; NET.hostId = m.from; setRos(m.ros); const me = NET.ros.find((q) => q.id === NET.id); if (me) NET.slot = me.slot;
       if (NET.rj) { NET.rj = null; clearInterval(NET.helloT); }
-      if (m.st) { if (G.state !== 'play' || !NET.started) { NET.started = true; startGame('online', ci(m.map, MAPS.length), ci(m.gm, 3)); const sv = loadRJ(); if (NET.wasRj && sv && sv.st && sv.code === NET.code) { restore(sv.st); NET.wasRj = false; } else NET.needRestore = true; } }
-      else if (G.state !== 'play') { S.map = ci(m.map, MAPS.length); S.gm = ci(m.gm, 3); openLobby(''); }
+      if (m.st) { if (G.state !== 'play' || !NET.started) { NET.started = true; if (m.pvp != null) S.pvp = !!m.pvp; startGame('online', ci(m.map, MAPS.length), ci(m.gm, 3)); const sv = loadRJ(); if (NET.wasRj && sv && sv.st && sv.code === NET.code) { restore(sv.st); NET.wasRj = false; } else NET.needRestore = true; } }
+      else if (G.state !== 'play') { S.map = ci(m.map, MAPS.length); S.gm = ci(m.gm, 3); if (m.pvp != null) S.pvp = !!m.pvp; openLobby(''); }
       if (G.state === 'play') syncRoster(); renderLobby(); saveRJ(); break; }
     case 'start': {
       if (NET.isHost || m.he < NET.he) return; if (NET.rj) { NET.rj = null; clearInterval(NET.helloT); } NET.he = m.he; NET.hostId = m.from; setRos(m.ros); const me = NET.ros.find((q) => q.id === NET.id); if (me) NET.slot = me.slot;
-      const fresh = !NET.started || NET.sid !== m.sid || G.state !== 'play'; NET.started = true; NET.sid = m.sid;
+      const fresh = !NET.started || NET.sid !== m.sid || G.state !== 'play'; NET.started = true; NET.sid = m.sid; if (m.pvp != null) S.pvp = !!m.pvp;
       if (fresh) { const sv = loadRJ(); startGame('online', ci(m.map, MAPS.length), ci(m.gm, 3)); if (sv && sv.st && sv.code === NET.code) restore(sv.st); } else if (NET.needRestore) { const sv = loadRJ(); if (sv && sv.st && sv.code === NET.code) restore(sv.st); } NET.needRestore = false;
       syncRoster(); applyWorld(m.w); saveRJ(); break; }
     case 'bye': if (NET.isHost) { if (!m.tmp) dropPlayer(m.from); sendLobby(); } else if (m.from === NET.hostId && !m.tmp) { NET.seen[m.from] = 0; } if (G.state === 'play' && !NET.isHost) syncRoster(); break;
@@ -104,20 +104,23 @@ function onMsg(m, at) {
     case 'eh': { const e = EN.find((q) => q.id === m.id); if (e && !e.dead) { e.hp -= m.d; if (e.hp <= 0) killEnemy(e, m.by); else if (NET.isHost) netSend(m); } break; }
     case 'rs': { const e = EN.find((q) => q.id === m.id); if (e) { e.dead = 0; e.hp = e.mhp; e.o.visible = true; } break; }
     case 'ef': if (m.a && m.d) fireProj(m.k, m.a[0], m.a[1], m.a[2], m.d[0], m.d[1], m.d[2], -1, null); break;
+    case 'ph': { const v = locals()[0]; if (v && m.to === v.slot && Number.isFinite(m.d)) pvpApply(v, clamp(m.d, 0, 99999), m.by | 0, m.w); break; }
+    case 'pk': { const a = locals()[0], v = G.P.find((q) => q.slot === m.v); if (a && a.slot === m.by && v) pvpCredit(a, v); break; }
+    case 'tm': { if (NET.isHost) { const r = NET.ros.find((q) => q.id === m.from); if (r) { r.tm = m.tm ? 1 : 0; sendLobby(); renderLobby(); } } break; }
     case 'fp': case 'so': case 'ex': break;
   }
 }
 function worldMsg() { return { ch: W.chests.map((c) => c.got), pd: W.pods.map((c) => c.got), en: EN.map((e) => [e.dead, Math.round(e.hp)]) }; }
 function applyWorld(w) { if (!w || !W) return; if (Array.isArray(w.ch)) w.ch.forEach((g, i) => { const c = W.chests[i]; if (c && g) { c.got = 1; c.o.visible = false; } }); if (Array.isArray(w.pd)) w.pd.forEach((g, i) => { const c = W.pods[i]; if (c && g) { c.got = 1; c.o.visible = false; } }); if (Array.isArray(w.en)) w.en.forEach((a, i) => { const e = EN[i]; if (!e) return; e.dead = a[0] ? 1 : 0; e.hp = a[1]; e.o.visible = !e.dead; }); }
 // state: [x y z yaw pitch roll vx vy vz] + flags
-function sendState(p) { const k = p.pk || { x: 0, y: 0, z: 0, yaw: 0 }; netSend({ t: 's', s: p.slot, ts: Math.round(performance.now()), a: [r2(p.x), r2(p.y), r2(p.z), r3(p.yaw), r3(p.pitch), r3(p.roll), r2(p.vx), r2(p.vy), r2(p.vz)], o: p.out ? 1 : 0, k: [r2(k.x), r2(k.y), r2(k.z), r3(k.yaw)], d: p.dead > 0 ? 1 : 0, w: p.walk ? 1 : 0, sc: p.score, sb: p.sub, dv: p.dv, px: p.pax.length + p.fol.length, so: p.sonarT > 0 ? 1 : 0 }); }
+function sendState(p) { const k = p.pk || { x: 0, y: 0, z: 0, yaw: 0 }; netSend({ t: 's', s: p.slot, ts: Math.round(performance.now()), a: [r2(p.x), r2(p.y), r2(p.z), r3(p.yaw), r3(p.pitch), r3(p.roll), r2(p.vx), r2(p.vy), r2(p.vz)], o: p.out ? 1 : 0, k: [r2(k.x), r2(k.y), r2(k.z), r3(k.yaw)], d: p.dead > 0 ? 1 : 0, w: p.walk ? 1 : 0, sc: p.score, sb: p.sub, dv: p.dv, px: p.pax.length + p.fol.length, so: p.sonarT > 0 ? 1 : 0, hp: Math.round(p.hp), mh: Math.round(mxHp(p)), tm: p.team | 0 }); }
 function rxState(p, m, at) {
   if (!Array.isArray(m.a) || !m.a.every(Number.isFinite)) return; const off = at - m.ts; if (!p.snaps.length || Math.abs(off - p.off) > 400) p.off = off; else p.off = lerp(p.off, off, 0.05);
   const last = p.snaps[p.snaps.length - 1]; if (last && m.ts <= last.ts) return;
   p.snaps.push({ t: at - p.off, ts: m.ts, a: m.a, o: m.o, k: m.k, d: m.d, w: m.w }); if (p.snaps.length > 20) p.snaps.shift();
   p.score = m.sc | 0; p.walk = !!m.w; if ((m.o ? true : false) !== p.out) { p.out = !!m.o; } if (m.o && Array.isArray(m.k)) p.pk = { x: m.k[0], y: m.k[1], z: m.k[2], yaw: m.k[3] }; if (!m.o) p.pk = null;
   if (m.sb !== p.sub || m.dv !== p.dv) { p.sub = ci(m.sb, SUBS.length); p.dv = ci(m.dv, DIVERS.length); refit(p); }
-  p.npx = m.px | 0; if (m.so && p.sonarT <= 0) p.sonarT = 6;
+  p.npx = m.px | 0; if (Number.isFinite(m.hp)) p.hp = m.hp; if (Number.isFinite(m.mh)) p.mhp = m.mh; if (m.tm != null) p.team = m.tm ? 1 : 0; if (m.so && p.sonarT <= 0) p.sonarT = 6;
 }
 function remoteStep(p, dt) {
   const Q = p.snaps; if (p.sonarT > 0) p.sonarT -= dt; if (!Q.length) return;

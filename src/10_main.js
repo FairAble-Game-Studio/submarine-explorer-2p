@@ -137,5 +137,87 @@ function boot() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') { const mf = $('mf'); if (mf) mf.href = 'manifest.json'; navigator.serviceWorker.register('sw.js').catch(() => {}); } else { const mf = $('mf'); if (mf) mf.remove(); }
   requestAnimationFrame(loop);
 }
-window.__sub = { G, S, NET, TUT, get W() { return W; }, get EN() { return EN; }, get PR() { return PR; }, SUBS, MAPS, MODES, startGame, goMenu, tutStart, st: () => G.P.map((p) => ({ slot: p.slot, local: p.local, x: p.x, y: p.y, z: p.z, yaw: p.yaw, out: p.out, pk: p.pk, walk: p.walk, score: p.score, hp: p.hp, torp: p.torp, mi: p.mi, nk: p.nk, kills: p.kills, tre: p.tre, pax: p.pax.length, fol: p.fol.length, deliv: p.deliv, sub: p.sub, spd: p.spd, coins: p.coins, shop: p.shop, dead: p.dead })), exitSub, boardSub, doAction, doSonar, useOf, frames: () => frames, dockedPort, insideDome };
+window.__sub = { nukeBlast, G, S, NET, TUT, get W() { return W; }, get EN() { return EN; }, get PR() { return PR; }, SUBS, MAPS, MODES, startGame, goMenu, tutStart, st: () => G.P.map((p) => ({ slot: p.slot, local: p.local, x: p.x, y: p.y, z: p.z, yaw: p.yaw, out: p.out, pk: p.pk, walk: p.walk, score: p.score, hp: p.hp, torp: p.torp, mi: p.mi, nk: p.nk, kills: p.kills, tre: p.tre, pax: p.pax.length, fol: p.fol.length, deliv: p.deliv, sub: p.sub, spd: p.spd, coins: p.coins, shop: p.shop, dead: p.dead })), exitSub, boardSub, doAction, doSonar, useOf, frames: () => frames, dockedPort, insideDome };
 boot();
+
+// ======================= TEAM PvP (🔵 ทีมฟ้า vs 🔴 ทีมแดง / 🤝 ร่วมมือ) =======================
+const TEAM_EM = ['🔵', '🔴'], TEAM_N = ['ทีมฟ้า', 'ทีมแดง'], TEAM_CSS = ['#1e88ff', '#ff3b3b'];
+if (S.pvp == null) S.pvp = true; if (!Array.isArray(S.team)) S.team = [0, 1];
+try { const q = JSON.parse(localStorage.getItem('subexp_pvp') || '{}'); if (q.pvp != null) S.pvp = !!q.pvp; if (Array.isArray(q.team)) S.team = [0, 1].map((i) => (q.team[i] ? 1 : 0)); } catch (e) {}
+function savePvp() { try { localStorage.setItem('subexp_pvp', JSON.stringify({ pvp: !!S.pvp, team: S.team })); } catch (e) {} }
+G.pvp = true;
+const defTeam = (slot) => slot % 2;
+const pvpLive = () => !!G.pvp && armed() && !TUT.on && !G.tut;
+const isPlT = (o) => !!o && o.slot != null && o.ty == null;
+function canHurtPlayer(a, v) { return !!a && !!v && a !== v && pvpLive() && !(v.dead > 0) && (a.team | 0) !== (v.team | 0); }
+function pvpFoes(a) { return a ? G.P.filter((v) => canHurtPlayer(a, v)) : []; }
+function pvpHit(a, v, d, w, x, y, z) {
+  if (!canHurtPlayer(a, v) || !a.local) return false;
+  burst(x, y, z, [0xffffff, 0xffe070, 0xff5050], 8, 6, 0.45);
+  if (v.local) pvpApply(v, d, a.slot, w);
+  else { if (G.online) netSend({ t: 'ph', to: v.slot, d, by: a.slot, w }); v.hp = Math.max(0, (v.hp == null ? mxHp(v) : v.hp) - d); if (v.hp <= 0) v.dead = 1; }
+  sfx.hit(); say(a, '🎯 ยิงโดน P' + (v.slot + 1) + '! -' + Math.round(d), 1.2, 'ok');
+  return true;
+}
+function pvpApply(v, d, by, w) {
+  const a = G.P.find((q) => q.slot === by); if (!v.local || !a || a === v || !pvpLive() || v.dead > 0 || (a.team | 0) === (v.team | 0)) return;
+  const before = v.hp, g = v.grace; v.grace = 0; hurt(v, d, 'pvp'); v.grace = g; if (v.hp >= before) return;
+  say(v, '💥 โดน P' + (by + 1) + ' ' + TEAM_EM[a.team | 0] + ' ยิง! -' + Math.round(before - v.hp), 1.4, 'bad');
+  if (v.hp <= 0) { if (G.online) netSend({ t: 'pk', by, v: v.slot }); if (a.local) pvpCredit(a, v); }
+}
+function pvpCredit(a, v) { if (!a || !a.local) return; a.kills++; a.score += 150; a.coins += 15; say(a, '🏆 จัดการผู้เล่นทีมตรงข้าม! P' + (v.slot + 1) + ' ' + TEAM_EM[v.team | 0] + ' +150', 2.2, 'ok'); }
+// called from projectile step for player-owned projectiles; returns true if it hit an enemy-team player
+function pvpProjHit(q) {
+  const a = G.P.find((p) => p.slot === q.owner); if (!a || !a.local || !pvpLive()) return false;
+  for (const v of G.P) { if (v === a || v.dead > 0 || (v.team | 0) === (a.team | 0)) continue; const rr = (v.out ? 2.6 : 7.5) + (q.kind === 'nuke' ? 2 : 0); if (dist3(v, q) < rr) { if (q.kind !== 'nuke') pvpHit(a, v, { torp: 22, mis: 45, harp: 14 }[q.kind] || 20, q.kind, q.x, q.y, q.z); return true; } }
+  return false;
+}
+function pvpNuke(x, y, z, owner) {
+  const a = G.P.find((p) => p.slot === owner); if (!a || !a.local) return;
+  for (const v of pvpFoes(a)) { const d = dist3(v, { x, y, z }); if (d < 170 * 0.8) pvpHit(a, v, d < 60 ? 120 : 60, 'nuke', v.x, v.y, v.z); }
+}
+function pvpLockPlayers(p, range, best, bd) {
+  const [fx, fy, fz] = p.out ? [Math.sin(p.yaw), 0, -Math.cos(p.yaw)] : dirOf(p);
+  for (const e of pvpFoes(p)) { const dx = e.x - p.x, dy = e.y - p.y, dz = e.z - p.z, d = Math.hypot(dx, dy, dz); if (d > range || d < 1) continue; const dot = (dx * fx + dy * fy + dz * fz) / d; if (dot < 0.55) continue; if (d < bd) { bd = d; best = e; } }
+  return best;
+}
+function assignTeams() {
+  G.pvp = S.pvp !== false;
+  for (const p of G.P) {
+    if (G.online) { const r = NET.ros.find((q) => q.slot === p.slot); p.team = r && r.tm != null ? (r.tm ? 1 : 0) : defTeam(p.slot); }
+    else if (G.mode === '2p') p.team = S.team[p.slot] ? 1 : 0;
+    else p.team = 0;
+    p.tagK = null;
+  }
+}
+{ const _sg = startGame; startGame = function (mode, map, gm) { _sg(mode, map, gm); assignTeams(); }; }
+{ const _sr = syncRoster; syncRoster = function () { _sr(); if (G.online) for (const p of G.P) { const r = NET.ros.find((q) => q.slot === p.slot); if (r && r.tm != null) p.team = r.tm ? 1 : 0; } }; }
+function pvpTag(p) { const m = p.meshes; if (!m || !m.tag) return; const k = G.pvp && armed() && !TUT.on ? (p.team | 0) : -1; if (p.tagK === k) return; p.tagK = k; const c = m.tag.material.map.image, g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.fillStyle = 'rgba(4,22,40,.78)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = k < 0 ? '#' + PCOLS[p.slot].toString(16) : TEAM_CSS[k]; g.lineWidth = 5; g.strokeRect(2, 2, c.width - 4, c.height - 4); g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((k < 0 ? '' : TEAM_EM[k]) + 'P' + (p.slot + 1), c.width / 2, c.height / 2); m.tag.material.map.needsUpdate = true; }
+function pvpHudTick() {
+  if (G.P.length && G.P.some((p) => p.team == null)) assignTeams();
+  for (const p of G.P) pvpTag(p);
+  for (const pn of PANES) { const p = panePlayer(pn); if (!p || !pn.el) continue; let el = pn.el.querySelector('.pvpHud'); if (!el) { el = document.createElement('div'); el.className = 'pvpHud'; pn.el.appendChild(el); } const show = G.state === 'play' && armed() && G.P.length > 1 && !TUT.on; el.style.display = show ? '' : 'none'; if (!show) continue;
+    const row = (q) => '<div class="pvpR" style="border-color:' + TEAM_CSS[q.team | 0] + '"><b>' + TEAM_EM[q.team | 0] + ' P' + (q.slot + 1) + (q === p ? ' (ฉัน)' : '') + '</b> ❤️ ' + Math.ceil(Math.max(0, q.hp || 0)) + '/' + Math.round(q.local ? mxHp(q) : (q.mhp || mxHp(q))) + (q.dead > 0 ? ' 💫' : '') + '</div>';
+    const html = '<div class="pvpT">' + (G.pvp ? '⚔️ ทีมฟ้า vs ทีมแดง' : '🤝 ร่วมมือกัน') + '</div>' + [p].concat(G.P.filter((q) => q !== p).sort((a, b) => a.slot - b.slot)).map(row).join(''); if (el.innerHTML !== html) el.innerHTML = html; }
+}
+{ const _uh = updateHUD; updateHUD = function () { _uh(); pvpHudTick(); }; }
+function pvpPaintMenus() {
+  document.querySelectorAll('[data-pvp]').forEach((b) => { const on = (+b.dataset.pvp === 1) === !!S.pvp; b.style.background = on ? (+b.dataset.pvp ? '#b3261e' : '#1f6b52') : '#33404d'; b.style.opacity = on ? 1 : 0.7; b.style.outline = on ? '3px solid #fff' : ''; });
+  document.querySelectorAll('[data-team]').forEach((b) => { const i = +b.dataset.team, t = S.team[i] | 0; b.querySelector('span').textContent = TEAM_EM[t] + ' ' + TEAM_N[t]; b.style.background = TEAM_CSS[t]; b.style.display = S.pvp ? '' : 'none'; });
+  const lb = $('pvpLobby'); if (lb) { const me = NET.ros.find((q) => q.id === NET.id); const t = me ? (me.tm == null ? defTeam(me.slot) : me.tm) : 0; lb.querySelector('[data-myteam] span').textContent = TEAM_EM[t] + ' ' + TEAM_N[t]; lb.querySelector('[data-myteam]').style.background = TEAM_CSS[t]; const r = lb.querySelector('[data-lbpvp]'); r.textContent = S.pvp ? '⚔️ สู้กันเอง (ทีมฟ้า vs ทีมแดง)' : '🤝 ร่วมมือกัน (ไม่ยิงกันเอง)'; r.style.background = S.pvp ? '#b3261e' : '#1f6b52'; r.disabled = !NET.isHost; }
+}
+function pvpInitUI() {
+  const css = document.createElement('style'); css.textContent = '.pvpBox{margin:6px 8px;padding:6px;border-radius:12px;background:#0003;color:#fff}.pvpBox .row{display:flex;gap:6px;margin:4px 0}.pvpBox button{flex:1;font:900 13px inherit;font-family:inherit;padding:8px 6px;color:#fff;border:0;border-radius:10px}.pvpNote{display:block;font-size:10.5px;opacity:.8;text-align:center}.pvpHud{position:absolute;left:6px;top:92px;z-index:4;font-size:11px;font-weight:900;color:#fff;pointer-events:none;text-shadow:0 1px 2px #000}.pvpHud .pvpT{font-size:10px;opacity:.9}.pvpHud .pvpR{background:#0008;border-left:5px solid;border-radius:6px;padding:1px 6px;margin:2px 0;white-space:nowrap}'; document.head.appendChild(css);
+  const body = $('body'); if (body && !$('pvpMenu')) { const d = document.createElement('div'); d.className = 'pvpBox'; d.id = 'pvpMenu'; d.innerHTML = '<div class="gh">⚔️ สู้กันเองหรือร่วมมือกัน · Team PvP</div><div class="row"><button data-pvp="1">⚔️ สู้กันเอง (ทีมฟ้า vs ทีมแดง)</button><button data-pvp="0">🤝 ร่วมมือกัน (ไม่ยิงกันเอง)</button></div><div class="row"><button data-team="0">P1: <span></span></button><button data-team="1">P2: <span></span></button></div><small class="pvpNote">ใช้กับ 2P แบ่งจอ และออนไลน์ (โหมดรบ / ผสม) · ทีมเดียวกันยิงกันไม่เจ็บ</small>'; body.insertBefore(d, body.firstChild); }
+  const lob = $('lbOv') && $('lbOv').querySelector('.box'); if (lob && !$('pvpLobby')) { const d = document.createElement('div'); d.id = 'pvpLobby'; d.className = 'pvpBox'; d.innerHTML = '<button data-lbpvp></button><div class="row"><button data-myteam>ทีมของฉัน: <span></span> (แตะเพื่อเปลี่ยน)</button></div>'; lob.insertBefore(d, $('lbStart')); }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-pvp],[data-team],[data-lbpvp],[data-myteam]'); if (!b) return; audioInit(); sfx.click();
+    if (b.dataset.pvp != null) S.pvp = b.dataset.pvp === '1';
+    else if (b.dataset.team != null) { const i = +b.dataset.team; S.team[i] = S.team[i] ? 0 : 1; }
+    else if (b.dataset.lbpvp != null) { if (!NET.isHost) return; S.pvp = !S.pvp; sendLobby(); }
+    else { const me = NET.ros.find((q) => q.id === NET.id); if (!me) return; me.tm = (me.tm == null ? defTeam(me.slot) : me.tm) ? 0 : 1; if (NET.isHost) sendLobby(); else netSend({ t: 'tm', tm: me.tm }); renderLobby(); }
+    savePvp(); pvpPaintMenus(); });
+  pvpPaintMenus();
+}
+{ const _rm = renderMenu; renderMenu = function () { _rm(); pvpPaintMenus(); }; }
+{ const _rl = renderLobby; renderLobby = function () { _rl(); pvpPaintMenus(); const rows = $('lbList').children, rs = NET.ros; rs.forEach((r, i) => { if (rows[i] && rows[i].lastElementChild) { const t = r.tm == null ? defTeam(r.slot) : r.tm; rows[i].lastElementChild.textContent = TEAM_EM[t] + ' ' + TEAM_N[t]; } }); }; }
+pvpInitUI();
